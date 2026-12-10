@@ -354,17 +354,15 @@ def train_status(r) -> str:
 
 
 def train_time(draw, x, y, planned, delay, cancelled, tf):
-    """Real time (planned + delay). A late one is drawn inverted, so it is clear
-    the delay is already included; a cancelled train keeps its planned time."""
+    """Real time (planned + delay). A late one is underlined, so it is clear the
+    delay is already included; a cancelled train keeps its planned time."""
     late = bool(delay) and delay > 0 and not cancelled
     t = planned if cancelled else planned + dt.timedelta(minutes=delay or 0)
     s = f"{t:%H:%M}"
+    draw.text((x, y), s, font=tf, fill=0)
     if late:
         w = draw.textlength(s, font=tf)
-        draw.rounded_rectangle([x - 2, y - 1, x + w + 2, y + 20], radius=3, fill=0)
-        draw.text((x, y), s, font=tf, fill=1)
-    else:
-        draw.text((x, y), s, font=tf, fill=0)
+        draw.rectangle([x, y + 18, x + w, y + 19], fill=0)
 
 
 def draw_trains_compact(draw, rows, x0, y0, x1, y1, title="Bahnhof"):
