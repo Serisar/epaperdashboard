@@ -84,16 +84,18 @@ def from_city(line: str, dest: str) -> bool:
 
 
 def fetch_trains(now: dt.datetime) -> list[dict]:
-    """One row per train: departure time, plus arrival time if it comes from the city."""
+    """One row per train: its departure, or its arrival if it comes from the city and ends here."""
     deps = fetch_stoptimes(False)
     arrs = [a for a in fetch_stoptimes(True) if from_city(a["line"], a["dest"])]
     trips: dict[str, dict] = {}
     for d in deps:
         trips[d["trip"]] = {**d, "dep": d["time"], "dep_delay": d["delay"], "arr": None, "arr_delay": None}
+    # Arrival times only for trains from the city that end here (someone to pick
+    # up); a train that continues is listed with its departure only.
     for a in arrs:
-        t = trips.setdefault(a["trip"], {**a, "dep": None, "dep_delay": None})
-        t["arr"], t["arr_delay"] = a["time"], a["delay"]
-        t["cancelled"] = t["cancelled"] or a["cancelled"]
+        if a["trip"] in trips:
+            continue
+        trips[a["trip"]] = {**a, "dep": None, "dep_delay": None, "arr": a["time"], "arr_delay": a["delay"]}
     # Both lists are cut off after n entries; only keep the period both cover.
     horizon = min([max(r["time"] for r in lst) for lst in (deps, arrs) if lst], default=None)
     def real(planned, delay):

@@ -39,7 +39,7 @@ Plus a small web calendar (`webapp/`) to edit the same calendars in the browser.
 | File | Contents |
 |---|---|
 | `/srv/docker/family.env` | user names of the two calendar users |
-| `/srv/docker/dashboard/.env` | display key, CalDAV password, bin iCal link, location (`LAT`/`LON`), station (`STOP_ID`, `STATION_NAME`), `CITY_LINES`/`CITY_SIDE`, `CAL_USERS`, `HOLIDAY_REGION` — see `.env.example` |
+| `/srv/docker/dashboard/.env` | display key, CalDAV password, bin iCal link, location (`LAT`/`LON`), station (`STOP_ID`, `STATION_NAME`), `CITY_LINES`/`CITY_SIDE`/`ARRIVAL_TEXT`, `CAL_USERS`, `HOLIDAY_REGION` — see `.env.example` |
 | `webapp/config.js` | users shown in the login list and their tags |
 | `firmware/EE04_Dashboard/secrets.h` | Wi-Fi, dashboard host, display key |
 

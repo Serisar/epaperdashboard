@@ -20,6 +20,7 @@ HERE = Path(__file__).parent
 FONT_REGULAR = os.environ.get("DASH_FONT", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf")
 FONT_BOLD = os.environ.get("DASH_FONT_BOLD", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf")
 STATION_NAME = os.environ.get("STATION_NAME", "Bahnhof")   # header of the station view
+ARRIVAL_TEXT = os.environ.get("ARRIVAL_TEXT", "Ankunft")   # trains from the city ending here
 FONT_MDI = os.environ.get("DASH_FONT_ICONS", str(HERE / "fonts" / "materialdesignicons-webfont.ttf"))
 
 
@@ -37,6 +38,7 @@ MDI = {
     "holiday": "\U000F09D3",    # calendar-star -> holiday / special day
     "school": "\U000F0474",     # school -> school holidays
     "umbrella": "\U000F054A",   # umbrella (filled) -> rain probability
+    "arrival": "\U000F0342",    # login (arrow into a door) -> train arriving here
     "bin_other": "\U000F0A7A",  # trash-can-outline -> other bin notices ("Tonnentausch")
 }
 BIN_NAMES = {"residual": "Restmüll", "bio": "Bio", "recycling": "Gelber Sack", "paper": "Papier"}
@@ -366,35 +368,37 @@ def train_time(draw, x, y, planned, delay, cancelled, tf):
 
 
 def draw_trains_compact(draw, rows, x0, y0, x1, y1, title="Bahnhof"):
-    """Overview: an | ab | line | destination | delay."""
+    """One time column: departures, and arrivals of trains that end here (marked
+    with an arrival icon and ARRIVAL_TEXT in bold) | line | destination | delay."""
     y = y0
     if title:
         draw.text((x0, y0), title, font=font(17, True), fill=0)
         y += 22
-    cols = (x0, x0 + 48, x0 + 96)
-    for c, t in zip(cols, ("an", "ab", "Linie")):
+    tx, lx, dx = x0 + 20, x0 + 68, x0 + 118     # time, line, destination
+    for c, t in ((tx, "Zeit"), (lx, "Linie"), (dx, "nach")):
         draw.text((c, y), t, font=font(12), fill=0)
-    draw.text((x0 + 146, y), "nach", font=font(12), fill=0)
     y += 16
     for r in rows:
         if y + 22 > y1:
             break
         tf = font(17, True)
-        if r["arr"]:
-            train_time(draw, cols[0], y, r["arr"], r.get("arr_delay"), r["cancelled"], tf)
-        if r["dep"]:
-            train_time(draw, cols[1], y, r["dep"], r.get("dep_delay"), r["cancelled"], tf)
-        badge(draw, cols[2], y, r["line"], font(14, True), pad=4, h=20)
+        arrival = not r["dep"]
+        if arrival:
+            draw.text((x0 + 8, y + 10), MDI["arrival"], font=mdi_font(18), fill=0, anchor="mm")
+            train_time(draw, tx, y, r["arr"], r.get("arr_delay"), r["cancelled"], tf)
+        else:
+            train_time(draw, tx, y, r["dep"], r.get("dep_delay"), r["cancelled"], tf)
+        badge(draw, lx, y, r["line"], font(14, True), pad=4, h=20)
         # narrow column: a cancelled train is crossed out instead of saying "fällt aus"
         status = "" if r["cancelled"] else train_status(r)
         sw = draw.textlength(status, font=font(16, True)) + 4 if status else 0
-        dest = short_dest(r["dest"], compact=True) if r["dep"] else "endet hier"
-        text = fit(draw, dest, font(16), x1 - x0 - 146 - sw)
-        draw.text((x0 + 146, y + 1), text, font=font(16), fill=0)
+        df = font(16, True) if arrival else font(16)
+        dest = ARRIVAL_TEXT if arrival else short_dest(r["dest"], compact=True)
+        draw.text((dx, y + 1), fit(draw, dest, df, x1 - dx - sw), font=df, fill=0)
         if status:
             draw.text((x1, y + 1), status, font=font(16, True), fill=0, anchor="ra")
         if r["cancelled"]:
-            draw.line([cols[0], y + 10, x1, y + 10], fill=0, width=2)
+            draw.line([x0, y + 10, x1, y + 10], fill=0, width=2)
         y += 24
 
 
