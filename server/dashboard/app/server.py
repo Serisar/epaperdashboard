@@ -5,6 +5,10 @@ GET /display.bin?view=main|bahn&mv=<battery mV>&rssi=<dBm>&wake=<reason>
     -> 48000 bytes for the 800x480 panel (1 bit per pixel, 1 = black),
        ETag, and X-Sleep: seconds until the display should wake up next.
        If-None-Match with the current ETag -> 304 (no redraw needed).
+       Header X-FW-MD5: MD5 of the running firmware. If FIRMWARE_PATH holds a
+       different build, the answer carries X-FW-Update: <its MD5>.
+GET /firmware.bin
+    Header X-Display-Key -> the firmware image for over-the-air updates (X-MD5 header).
 GET /preview.png?view=main|bahn&key=<DISPLAY_KEY>
     -> the same image as PNG, for checking in a browser.
 GET /health
@@ -39,8 +43,25 @@ NIGHT_START = int(os.environ.get("NIGHT_START", "23"))   # hour; 0 disables the 
 NIGHT_END = int(os.environ.get("NIGHT_END", "6"))
 DATA_DIR = Path(os.environ.get("DATA_DIR", "/data"))
 VIEWS = ("main", "bahn")
+# Firmware for over-the-air updates; upload a new build here (see README).
+FIRMWARE_PATH = Path(os.environ.get("FIRMWARE_PATH", "/firmware/firmware.bin"))
+_fw_cache: dict = {"key": None, "md5": None}
+
+
+def firmware_md5() -> str | None:
+    """MD5 of the firmware file, recomputed only when the file changes."""
+    try:
+        st = FIRMWARE_PATH.stat()
+    except OSError:
+        return None
+    key = (st.st_mtime_ns, st.st_size)
+    if _fw_cache["key"] != key:
+        _fw_cache.update(key=key, md5=hashlib.md5(FIRMWARE_PATH.read_bytes()).hexdigest())
+    return _fw_cache["md5"]
+
 
 last_battery: dict = {"pct": None, "mv": None, "at": None}
+last_firmware: dict = {"running": None, "offered": None}
 
 # LiPo / Li-ion open-circuit voltage (mV) -> charge (%), linear in between
 BATTERY_CURVE = [(3300, 0), (3500, 5), (3600, 12), (3650, 20), (3700, 30), (3750, 40),
@@ -155,13 +176,24 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/health":
             status = {c.name: c.ok for c in (sources.weather, sources.trains, sources.calendar,
                                               sources.holidays, sources.bins)}
-            return self._send(200, json.dumps({"sources": status, "battery": last_battery}).encode(),
-                              "application/json")
+            fw = {**last_firmware, "available": firmware_md5()}
+            return self._send(200, json.dumps({"sources": status, "battery": last_battery,
+                                               "firmware": fw}).encode(), "application/json")
 
-        if url.path not in ("/display.bin", "/preview.png"):
+        if url.path not in ("/display.bin", "/preview.png", "/firmware.bin"):
             return self._send(404, b"not found")
         if not self._key_ok(q):
             return self._send(403, b"forbidden")
+
+        if url.path == "/firmware.bin":
+            try:
+                data = FIRMWARE_PATH.read_bytes()
+            except OSError:
+                return self._send(404, b"no firmware")
+            log.info("sending firmware %s (%d bytes)", hashlib.md5(data).hexdigest(), len(data))
+            return self._send(200, data, "application/octet-stream",
+                              {"X-MD5": hashlib.md5(data).hexdigest()})
+
         view = (q.get("view") or ["main"])[0]
         if view not in VIEWS:
             view = "main"
@@ -186,6 +218,13 @@ class Handler(BaseHTTPRequestHandler):
         data = layout.to_panel_bytes(img)
         etag = '"' + hashlib.sha1(content.tobytes()).hexdigest()[:16] + '"'
         headers = {"ETag": etag, "X-Sleep": str(sleep_seconds(now))}
+        running = (self.headers.get("X-FW-MD5") or "").strip().lower()
+        if running:
+            available = firmware_md5()
+            last_firmware.update(running=running, at=now.isoformat(timespec="seconds"))
+            if available and available != running:
+                headers["X-FW-Update"] = available
+                last_firmware["offered"] = available
         if self.headers.get("If-None-Match") == etag:
             return self._send(304, b"", headers=headers)
         return self._send(200, data, "application/octet-stream", headers)

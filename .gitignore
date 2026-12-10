@@ -17,3 +17,6 @@ webapp/config.js
 /Seeed_GFX2-main.zip
 
 __pycache__/
+
+# build output
+build/

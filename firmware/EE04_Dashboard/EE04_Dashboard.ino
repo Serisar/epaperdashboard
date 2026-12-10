@@ -5,6 +5,13 @@
  * image from https://dash.example.com/display.bin, draw it if it changed, then
  * deep sleep for as long as the server says (X-Sleep header).
  *
+ * Over-the-air updates: every request carries the MD5 of the running firmware.
+ * When the server has a different build it answers with X-FW-Update; the board
+ * downloads /firmware.bin into the other app slot and restarts. The new build
+ * counts as good only after it reached the server once; if it crashes or cannot
+ * get there, the bootloader goes back to the old one at the next start and that
+ * build is not installed again.
+ *
  * Buttons (wake the board from deep sleep):
  *   KEY0 (GPIO2)  redraw now
  *   KEY1 (GPIO3)  next view (overview -> station)
@@ -25,6 +32,9 @@
 #include <Seeed_GFX.h>
 #include <driver/gpio.h>
 #include <esp_sleep.h>
+#include <esp_ota_ops.h>
+#include <Preferences.h>
+#include <Update.h>
 #include "root_ca.h"
 #include "secrets.h"
 
@@ -48,6 +58,10 @@ RTC_DATA_ATTR bool rtcHaveAp = false;
 RTC_DATA_ATTR int32_t rtcChannel = 0;
 RTC_DATA_ATTR uint8_t rtcBssid[6];
 RTC_DATA_ATTR uint32_t rtcFailures = 0;
+// MD5 of the running firmware, cached across deep sleep together with its app slot:
+// after a rollback another slot runs and the value is computed again.
+RTC_DATA_ATTR char rtcSketchMd5[33] = "";
+RTC_DATA_ATTR uint32_t rtcSketchSlot = 0;
 
 Seeed_GFX display(Seeed_Product::Seeed_ePaper_7INCH5);
 
@@ -145,6 +159,93 @@ static bool connectWifi() {
     return true;
 }
 
+// ------------------------------------------------------------------ over-the-air updates
+// The new firmware confirms itself (markFirmwareGood) instead of the core doing it at start.
+extern "C" bool verifyRollbackLater() { return true; }
+
+static Preferences prefs;   // namespace "ota": pending = MD5 being installed, bad = rolled back
+
+static const char* sketchMd5() {
+    uint32_t slot = esp_ota_get_running_partition()->address;
+    if (rtcSketchSlot != slot || strlen(rtcSketchMd5) != 32) {
+        strlcpy(rtcSketchMd5, ESP.getSketchMD5().c_str(), sizeof(rtcSketchMd5));
+        rtcSketchSlot = slot;
+    }
+    return rtcSketchMd5;
+}
+
+static bool firmwareUnconfirmed() {
+    esp_ota_img_states_t state;
+    return esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK
+        && state == ESP_OTA_IMG_PENDING_VERIFY;
+}
+
+// After a rollback: remember the failed build so it is not downloaded again.
+static void checkRollback() {
+    prefs.begin("ota", false);
+    String pending = prefs.getString("pending", "");
+    if (pending.length() && pending != sketchMd5() && esp_ota_get_last_invalid_partition()) {
+        prefs.putString("bad", pending);
+        LOG("update %s was rolled back, will not retry it\n", pending.c_str());
+    }
+    if (pending.length() && pending != sketchMd5()) prefs.remove("pending");
+    prefs.end();
+}
+
+static void markFirmwareGood() {
+    if (firmwareUnconfirmed()) {
+        esp_ota_mark_app_valid_cancel_rollback();
+        prefs.begin("ota", false);
+        prefs.remove("pending");
+        prefs.end();
+        LOG("new firmware confirmed\n");
+    }
+}
+
+// Downloads and installs the offered build; restarts on success, returns on failure.
+static void installUpdate(const String& md5) {
+    prefs.begin("ota", true);
+    String bad = prefs.getString("bad", "");
+    prefs.end();
+    if (md5 == bad) {
+        LOG("update %s skipped (rolled back before)\n", md5.c_str());
+        return;
+    }
+    NetworkClientSecure client;
+    client.setCACert(ROOT_CA);
+    HTTPClient http;
+    char url[96];
+    snprintf(url, sizeof(url), "https://%s/firmware.bin", SERVER_HOST);
+    if (!http.begin(client, url)) return;
+    const char* keep[] = {"X-MD5"};
+    http.collectHeaders(keep, 1);
+    http.addHeader("X-Display-Key", DISPLAY_KEY);
+    http.setTimeout(20000);
+    uint32_t t0 = millis();
+    int code = http.GET();
+    int size = http.getSize();
+    LOG("firmware download -> %d, %d bytes\n", code, size);
+    if (code != 200 || size <= 0 || http.header("X-MD5") != md5 || !Update.begin(size)) {
+        LOG("update not started: %s\n", Update.errorString());
+        http.end();
+        return;
+    }
+    Update.setMD5(md5.c_str());
+    size_t written = Update.writeStream(*http.getStreamPtr());
+    http.end();
+    if (written != (size_t)size || !Update.end()) {
+        LOG("update failed after %u bytes: %s\n", (unsigned)written, Update.errorString());
+        Update.abort();
+        return;
+    }
+    prefs.begin("ota", false);
+    prefs.putString("pending", md5);
+    prefs.end();
+    LOG("update installed in %lu ms, restarting\n", millis() - t0);
+    Serial.flush();
+    ESP.restart();
+}
+
 static void drawImage(const uint8_t* img) {
     uint32_t t0 = millis();
     gpio_hold_dis((gpio_num_t)EPD_POWER);
@@ -161,7 +262,7 @@ static void drawImage(const uint8_t* img) {
 
 // Fetches the image. Returns the sleep time in seconds; fills *img when there is a new image.
 static uint32_t fetch(const char* wake, uint32_t mv, uint32_t mvLo, uint32_t mvHi, bool force,
-                      uint8_t* img, bool* gotImage) {
+                      uint8_t* img, bool* gotImage, String* fwUpdate) {
     *gotImage = false;
     NetworkClientSecure client;
     client.setCACert(ROOT_CA);
@@ -171,9 +272,10 @@ static uint32_t fetch(const char* wake, uint32_t mv, uint32_t mvLo, uint32_t mvH
              SERVER_HOST, VIEWS[rtcView], (unsigned long)mv, (unsigned long)mvLo, (unsigned long)mvHi,
              WiFi.RSSI(), wake);
     if (!http.begin(client, url)) return 0;
-    const char* keep[] = {"ETag", "X-Sleep"};
-    http.collectHeaders(keep, 2);
+    const char* keep[] = {"ETag", "X-Sleep", "X-FW-Update"};
+    http.collectHeaders(keep, 3);
     http.addHeader("X-Display-Key", DISPLAY_KEY);
+    http.addHeader("X-FW-MD5", sketchMd5());
     if (!force && rtcEtag[0]) http.addHeader("If-None-Match", rtcEtag);
     http.setTimeout(15000);
 
@@ -188,6 +290,8 @@ static uint32_t fetch(const char* wake, uint32_t mv, uint32_t mvLo, uint32_t mvH
     uint32_t sleepS = 0;
     if (code == 200 || code == 304) {
         sleepS = http.header("X-Sleep").toInt();
+        *fwUpdate = http.header("X-FW-Update");
+        markFirmwareGood();   // Wi-Fi, TLS and the server work with this build
     }
     if (code == 200 && http.getSize() == (int)IMG_BYTES) {
         WiFiClient* s = http.getStreamPtr();
@@ -265,28 +369,44 @@ void setup() {
         for (uint32_t t = millis(); !Serial && millis() - t < 3000;) delay(10);
         break;
     }
+    if (rtcView < 0 || rtcView >= VIEW_COUNT) rtcView = 0;   // e.g. left by another build
     LOG("\nwake: %s, view %s\n", wake, VIEWS[rtcView]);
 
-    LOG("reset reason %d\n", (int)esp_reset_reason());
+    LOG("reset reason %d, firmware %s\n", (int)esp_reset_reason(), sketchMd5());
+    checkRollback();
     uint32_t mv, mvLo, mvHi;
     readBatteryMv(&mv, &mvLo, &mvHi);
     LOG("battery %lu mV (min %lu, max %lu)\n", (unsigned long)mv, (unsigned long)mvLo, (unsigned long)mvHi);
     LOG("connecting to wifi (ssid %u chars, password %u chars)...\n",
         (unsigned)strlen(WIFI_SSID), (unsigned)strlen(WIFI_PASS));
 
+    // A freshly installed build that cannot reach the server is rolled back at the
+    // next start, so it gets a few tries before giving up (Wi-Fi may just be down).
+    const int attempts = firmwareUnconfirmed() ? 4 : 1;
     uint32_t sleepS = 0;
-    if (connectWifi()) {
-        uint8_t* img = (uint8_t*)ps_malloc(IMG_BYTES);
-        bool gotImage = false;
-        if (img) {
-            sleepS = fetch(wake, mv, mvLo, mvHi, force, img, &gotImage);
-            WiFi.disconnect(true);    // radio off before the slow e-paper refresh
+    for (int attempt = 1; attempt <= attempts && sleepS == 0; attempt++) {
+        if (attempt > 1) {
+            LOG("new firmware not confirmed yet, retry %d/%d in 20 s\n", attempt, attempts);
+            WiFi.disconnect(true);
             WiFi.mode(WIFI_OFF);
-            if (gotImage) drawImage(img);
-            free(img);
+            delay(20000);
         }
-    } else {
-        LOG("wifi failed\n");
+        if (!connectWifi()) {
+            LOG("wifi failed\n");
+            continue;
+        }
+        uint8_t* img = (uint8_t*)ps_malloc(IMG_BYTES);
+        if (!img) break;
+        bool gotImage = false;
+        String fwUpdate;
+        sleepS = fetch(wake, mv, mvLo, mvHi, force, img, &gotImage, &fwUpdate);
+        // not on a weak battery: a flash write must not be cut off
+        bool battOk = mv >= 3550 || mvHi - mvLo > 150 || mv < 2800;   // the last two: USB only
+        if (fwUpdate.length() == 32 && battOk) installUpdate(fwUpdate);   // restarts on success
+        WiFi.disconnect(true);    // radio off before the slow e-paper refresh
+        WiFi.mode(WIFI_OFF);
+        if (gotImage) drawImage(img);
+        free(img);
     }
 
     if (sleepS == 0) {

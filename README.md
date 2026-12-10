@@ -109,6 +109,32 @@ Arduino IDE / arduino-cli, board **XIAO_ESP32S3_PLUS**, **PSRAM: OPI PSRAM**
 - Flashing only works while the board is awake: press RESET, then upload within
   ~45 s (after a reset it stays awake 30 s and repeats its log on USB serial).
 
+### Over-the-air updates
+
+Only the first OTA-capable build has to be flashed over USB; after that:
+
+1. Compile and export the binary (Arduino IDE: *Sketch → Export Compiled Binary*, or
+   `arduino-cli compile --build-path build …` → `build/EE04_Dashboard.ino.bin`).
+2. Copy it to the server as `firmware/firmware.bin` next to the dashboard's
+   `docker-compose.yml` (upload under another name, then `mv`, so the server never
+   reads half a file):
+
+   ```
+   scp build/EE04_Dashboard.ino.bin <you>@<server>:/srv/docker/dashboard/firmware/firmware.bin.tmp
+   ssh <you>@<server> mv /srv/docker/dashboard/firmware/firmware.bin.tmp /srv/docker/dashboard/firmware/firmware.bin
+   ```
+
+3. At its next wake-up (≤ 5 min, not during the night pause) the board sees that the
+   server's MD5 differs from its own, downloads the file into its second app slot
+   (the default 16 MB partition scheme has two 2 MB slots), checks the MD5 and restarts.
+   A press on KEY0 starts this right away.
+
+`/health` shows `firmware.running` (what the board reported last), `offered` and
+`available`. A new build confirms itself once it has reached the server; if it crashes
+or cannot reach the server in 4 tries (20 s apart), the bootloader returns to the old
+build at the next start, and the old build will not install that MD5 again. Updates are
+skipped below 3.55 V on battery.
+
 ## Troubleshooting
 
 - **Display flashes, then fades to almost white, board restarts:** the ribbon cable lost

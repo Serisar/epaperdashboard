@@ -16,6 +16,7 @@ services:
       - ALL
     volumes:
       - ./data:/data        # battery.csv
+      - ./firmware:/firmware:ro   # firmware.bin for over-the-air updates
     tmpfs:
       - /tmp
     networks:
