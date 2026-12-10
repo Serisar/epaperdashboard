@@ -147,15 +147,24 @@ def header(draw, now: dt.datetime, title: str | None = None, batt=78, width=W, s
         stand, akku = "Stand --:--", "Akku --"
     # Title left; the calendar week large and vertically centred; time and
     # battery small and stacked at the far right.
-    tsize = 30 if width >= 700 else 24
-    draw.text((12, 27), title or german_date(now.date()), font=font(tsize, True), fill=1, anchor="lm")
     sf = font(14, True)
     sw = max(draw.textlength(stand, font=sf), draw.textlength(akku, font=sf))
     draw.text((width - 10, 17), stand, font=sf, fill=1, anchor="rm")
     draw.text((width - 10, 38), akku, font=sf, fill=1, anchor="rm")
     kx = width - 10 - sw - 14
     draw.line([kx + 7, 12, kx + 7, 42], fill=1, width=1)
-    draw.text((kx - 4, 27), kw, font=font(24, True), fill=1, anchor="rm")
+    kf = font(24, True)
+    draw.text((kx - 4, 27), kw, font=kf, fill=1, anchor="rm")
+    # Title in the space left of the calendar week. The date uses the short weekday
+    # ("Do, 10. Dezember"), which always fits; only an unusually long custom title
+    # (STATION_NAME) is set smaller.
+    d = now.date()
+    text = title or f"{WD_LONG[d.weekday()][:2]}, {d.day}. {MONTHS[d.month - 1]}"
+    room = kx - 4 - draw.textlength(kw, font=kf) - 16 - 12
+    tsize = 30 if width >= 700 else 24
+    while tsize > 16 and draw.textlength(text, font=font(tsize, True)) > room:
+        tsize -= 1
+    draw.text((12, 27), text, font=font(tsize, True), fill=1, anchor="lm")
 
 
 def person_tag(draw, x1, y, who):
