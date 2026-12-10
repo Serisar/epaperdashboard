@@ -369,7 +369,7 @@ def train_time(draw, x, y, planned, delay, cancelled, tf):
 
 def draw_trains_compact(draw, rows, x0, y0, x1, y1, title="Bahnhof"):
     """One time column: departures, and arrivals of trains that end here (marked
-    with an arrival icon and ARRIVAL_TEXT in bold) | line | destination | delay."""
+    with an arrival icon and ARRIVAL_TEXT) | line | destination | delay."""
     y = y0
     if title:
         draw.text((x0, y0), title, font=font(17, True), fill=0)
@@ -392,7 +392,7 @@ def draw_trains_compact(draw, rows, x0, y0, x1, y1, title="Bahnhof"):
         # narrow column: a cancelled train is crossed out instead of saying "fällt aus"
         status = "" if r["cancelled"] else train_status(r)
         sw = draw.textlength(status, font=font(16, True)) + 4 if status else 0
-        df = font(16, True) if arrival else font(16)
+        df = font(16)
         dest = ARRIVAL_TEXT if arrival else short_dest(r["dest"], compact=True)
         draw.text((dx, y + 1), fit(draw, dest, df, x1 - dx - sw), font=df, fill=0)
         if status:
