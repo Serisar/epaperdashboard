@@ -1,0 +1,42 @@
+# Calendar (CalDAV) and display service: home network and Tailscale only,
+# same pattern as kuma.example.com. Insert before the "*.example.com" block.
+
+cal.example.com {
+	tls {
+		protocols tls1.2 tls1.3
+	}
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		X-Frame-Options "DENY"
+	}
+
+	@local remote_ip 192.168.178.0/24 100.64.0.0/10
+	handle @local {
+		reverse_proxy radicale:5232
+	}
+
+	respond "forbidden" 403
+}
+
+dash.example.com {
+	tls {
+		protocols tls1.2 tls1.3
+	}
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+	}
+
+	@local remote_ip 192.168.178.0/24 100.64.0.0/10
+	handle @local {
+		reverse_proxy dashboard:8080
+	}
+
+	respond "forbidden" 403
+}
+

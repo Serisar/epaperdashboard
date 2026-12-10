@@ -1,0 +1,19 @@
+# local configuration and secrets
+firmware/**/secrets.h
+server/family.env
+server/dashboard/.env
+server/dashboard/data/
+server/radicale/data/
+server/radicale/config/users
+webapp/config.js
+.claude/
+
+# old layout prototype and its generated images (superseded by server/dashboard)
+/dashboard/
+/EE04_LayoutTest/
+
+# third-party library (install it in the Arduino IDE instead)
+/Seeed_GFX2-main/
+/Seeed_GFX2-main.zip
+
+__pycache__/

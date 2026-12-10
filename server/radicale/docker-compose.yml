@@ -1,0 +1,26 @@
+services:
+  radicale:
+    # latest: the weekly container update (Homeserver/updates) keeps it current
+    image: tomsquest/docker-radicale:latest
+    container_name: radicale
+    restart: unless-stopped
+    init: true
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:              # the image's entrypoint fixes ownership, then drops to uid 2999
+      - SETUID
+      - SETGID
+      - CHOWN
+      - KILL
+    volumes:
+      - ./data:/data
+      - ./config:/config:ro
+    networks:
+      - web               # Caddy proxies cal.example.com here; no published ports
+
+networks:
+  web:
+    external: true

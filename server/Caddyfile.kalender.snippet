@@ -1,0 +1,36 @@
+# Web calendar app: home network and Tailscale only. Static files plus a
+# same-origin /dav/ path to Radicale, so the browser needs no CORS.
+
+kalender.example.com {
+	tls {
+		protocols tls1.2 tls1.3
+	}
+	header {
+		-Server
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "geolocation=(), microphone=(), camera=()"
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+	}
+
+	@local remote_ip 192.168.178.0/24 100.64.0.0/10
+	handle @local {
+		handle_path /dav/* {
+			reverse_proxy radicale:5232 {
+				header_up X-Script-Name /dav
+				# no browser login popup: the app shows its own login form
+				header_down -WWW-Authenticate
+			}
+		}
+		handle {
+			header Cache-Control "no-cache"
+			root * /srv/sites/kalender.example.com
+			file_server
+		}
+	}
+
+	respond "forbidden" 403
+}
+

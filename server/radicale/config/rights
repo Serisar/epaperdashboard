@@ -1,0 +1,54 @@
+# Radicale access rules (first match wins).
+#
+# Layout of the collections (a and b = the two users from family.env):
+#   a/gemeinsam     shared calendar (real folder)
+#   a/geburtstage   shared birthdays (real folder)
+#   a/privat        a's own calendar
+#   b/privat        b's own calendar
+#   b/gemeinsam     -> symlink to a/gemeinsam
+#   b/geburtstage   -> symlink to a/geburtstage
+#   b/a             -> symlink to a/privat
+#   a/b             -> symlink to b/privat
+# Both phones therefore discover all four calendars under their own account.
+# The two personal calendars work as categories: both may add and change entries in both.
+# Only <user>/vertraulich ("Privat") is for its owner alone.
+#
+# The partner calendars are reached through the symlinks above, which the
+# general [calendars] rule ({user}/...) already allows read and write.
+
+# The display service may read all users' calendars, except the strictly private ones.
+[dashboard-no-private]
+user: dashboard
+collection: [^/]+/vertraulich
+permissions:
+
+[dashboard-principals]
+user: dashboard
+collection: [^/]+
+permissions: R
+
+[dashboard-calendars]
+user: dashboard
+collection: [^/]+/[^/]+
+permissions: r
+
+[dashboard-deny]
+user: dashboard
+collection: .*
+permissions:
+
+# Everyone else: the root (for discovery), their own principal and calendars.
+[root]
+user: .+
+collection:
+permissions: R
+
+[principal]
+user: .+
+collection: {user}
+permissions: RW
+
+[calendars]
+user: .+
+collection: {user}/[^/]+
+permissions: rw

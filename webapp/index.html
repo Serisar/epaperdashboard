@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Familienkalender</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <!-- login -->
+  <section id="login" class="login" hidden>
+    <form id="login-form" class="card">
+      <h1>Familienkalender</h1>
+      <label>Benutzer
+        <select name="user" autocomplete="username">
+        </select>
+      </label>
+      <label>Passwort
+        <input name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <label class="check"><input name="remember" type="checkbox"> Auf diesem Gerät angemeldet bleiben</label>
+      <p class="error" id="login-error" hidden></p>
+      <button type="submit" class="primary">Anmelden</button>
+    </form>
+  </section>
+
+  <!-- app -->
+  <section id="app" hidden>
+    <header class="bar">
+      <div class="nav">
+        <button id="prev" class="icon" title="Zurück" aria-label="Zurück">‹</button>
+        <button id="today">Heute</button>
+        <button id="next" class="icon" title="Weiter" aria-label="Weiter">›</button>
+        <h2 id="title"></h2>
+      </div>
+      <div class="actions">
+        <div class="seg" role="group" aria-label="Ansicht">
+          <button id="view-month" data-view="month">Monat</button>
+          <button id="view-list" data-view="list">Liste</button>
+        </div>
+        <button id="new" class="primary">+ Termin</button>
+        <button id="import" title="Termine aus einer .ics-Datei übernehmen">Importieren</button>
+        <button id="logout" title="Abmelden">Abmelden</button>
+      </div>
+    </header>
+    <nav id="legend" class="legend" aria-label="Kalender"></nav>
+    <main id="main"></main>
+    <footer class="credits">
+      Anzeige-Daten: Zugzeiten von <a href="https://transitous.org/" rel="noopener">Transitous</a>
+      (<a href="https://transitous.org/sources/" rel="noopener">Datenquellen</a>, Karten­daten © <a href="https://www.openstreetmap.org/copyright" rel="noopener">OpenStreetMap</a>-Mitwirkende),
+      Wetter von <a href="https://open-meteo.com/" rel="noopener">Open-Meteo</a>,
+      Ferien von <a href="https://www.openholidaysapi.org/" rel="noopener">OpenHolidays</a>.
+      Fahrplanauskünfte ohne Gewähr. · <a href="https://github.com/Serisar/epaperdashboard" rel="noopener">Quellcode</a>
+    </footer>
+  </section>
+
+  <!-- editor -->
+  <dialog id="editor">
+    <form id="editor-form" method="dialog" class="card editor">
+      <h2 id="editor-title">Neuer Termin</h2>
+      <label>Kalender <select name="cal"></select></label>
+      <label>Titel <input name="summary" required maxlength="200"></label>
+      <div class="row only-event">
+        <label class="check"><input name="allDay" type="checkbox"> Ganztägig</label>
+      </div>
+      <div class="row two">
+        <label><span class="lbl-start">Beginn</span> <input name="startDate" type="date" required></label>
+        <label class="time"><span>&nbsp;</span><input name="startTime" type="time" step="300"></label>
+      </div>
+      <div class="row two only-event">
+        <label>Ende <input name="endDate" type="date"></label>
+        <label class="time"><span>&nbsp;</span><input name="endTime" type="time" step="300"></label>
+      </div>
+      <label class="only-event">Wiederholung
+        <select name="repeat">
+          <option value="">Keine</option>
+          <option value="FREQ=DAILY">Täglich</option>
+          <option value="FREQ=WEEKLY">Wöchentlich</option>
+          <option value="FREQ=WEEKLY;INTERVAL=2">Alle 2 Wochen</option>
+          <option value="FREQ=MONTHLY">Monatlich</option>
+          <option value="FREQ=YEARLY">Jährlich</option>
+          <option value="custom" hidden>Benutzerdefiniert (bleibt erhalten)</option>
+        </select>
+      </label>
+      <label class="only-birthday">Geburtsjahr (optional, für das Alter)
+        <input name="birthYear" type="number" min="1900" max="2100" inputmode="numeric">
+      </label>
+      <label class="only-event">Ort <input name="location" maxlength="200"></label>
+      <label>Notiz <textarea name="description" rows="3" maxlength="2000"></textarea></label>
+      <p class="hint" id="series-hint" hidden>Dies ist ein Serientermin: Änderungen gelten für die ganze Serie.</p>
+      <p class="hint" id="readonly-hint" hidden>Dieser Kalender ist schreibgeschützt.</p>
+      <p class="error" id="editor-error" hidden></p>
+      <div class="buttons">
+        <button type="button" id="delete" class="danger">Löschen</button>
+        <span class="spacer"></span>
+        <button type="button" id="cancel">Abbrechen</button>
+        <button type="submit" id="save" class="primary">Speichern</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- import -->
+  <dialog id="importer">
+    <form id="import-form" method="dialog" class="card editor">
+      <h2>Termine importieren</h2>
+      <p class="hint">
+        Aus Google: calendar.google.com → Einstellungen → Importieren &amp; exportieren → Exportieren.
+        Die ZIP-Datei entpacken und die .ics-Datei des gewünschten Kalenders hier wählen.
+      </p>
+      <label>Datei (.ics) <input name="file" type="file" accept=".ics,text/calendar" required></label>
+      <label>In Kalender <select name="cal"></select></label>
+      <label class="check"><input name="futureOnly" type="checkbox" checked> Nur heutige und zukünftige Termine</label>
+      <div class="import-head" id="import-head" hidden>
+        <span id="import-count"></span>
+        <span class="spacer"></span>
+        <button type="button" id="import-all">Alle</button>
+        <button type="button" id="import-none">Keine</button>
+      </div>
+      <div class="import-list" id="import-list"></div>
+      <p class="hint">Bereits vorhandene Termine werden übersprungen. Serien werden komplett übernommen.</p>
+      <p class="error" id="import-error" hidden></p>
+      <div class="buttons">
+        <span class="spacer"></span>
+        <button type="button" id="import-cancel">Abbrechen</button>
+        <button type="submit" id="import-run" class="primary" disabled>Importieren</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

@@ -1,0 +1,26 @@
+services:
+  dashboard:
+    build: .
+    image: dashboard:local
+    container_name: dashboard
+    restart: unless-stopped
+    env_file: .env          # secrets + location, see .env.example (mode 600, not in git)
+    environment:
+      CALDAV_URL: http://radicale:5232
+      CALDAV_USER: dashboard
+      DATA_DIR: /data
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    volumes:
+      - ./data:/data        # battery.csv
+    tmpfs:
+      - /tmp
+    networks:
+      - web                 # Caddy proxies dash.example.com here; no published ports
+
+networks:
+  web:
+    external: true
