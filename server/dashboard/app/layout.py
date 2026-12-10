@@ -350,7 +350,21 @@ def draw_sun_row(draw, wx, x0, x1, cy, gap=34, size=18):
 def train_status(r) -> str:
     if r["cancelled"]:
         return "fällt aus"
-    return f"+{r['delay']}" if r["delay"] else ""
+    return f"{r['delay']:+d}" if r["delay"] else ""
+
+
+def train_time(draw, x, y, planned, delay, cancelled, tf):
+    """Real time (planned + delay). A late one is drawn inverted, so it is clear
+    the delay is already included; a cancelled train keeps its planned time."""
+    late = bool(delay) and delay > 0 and not cancelled
+    t = planned if cancelled else planned + dt.timedelta(minutes=delay or 0)
+    s = f"{t:%H:%M}"
+    if late:
+        w = draw.textlength(s, font=tf)
+        draw.rounded_rectangle([x - 2, y - 1, x + w + 2, y + 20], radius=3, fill=0)
+        draw.text((x, y), s, font=tf, fill=1)
+    else:
+        draw.text((x, y), s, font=tf, fill=0)
 
 
 def draw_trains_compact(draw, rows, x0, y0, x1, y1, title="Bahnhof"):
@@ -369,9 +383,9 @@ def draw_trains_compact(draw, rows, x0, y0, x1, y1, title="Bahnhof"):
             break
         tf = font(17, True)
         if r["arr"]:
-            draw.text((cols[0], y), f"{r['arr']:%H:%M}", font=tf, fill=0)
+            train_time(draw, cols[0], y, r["arr"], r.get("arr_delay"), r["cancelled"], tf)
         if r["dep"]:
-            draw.text((cols[1], y), f"{r['dep']:%H:%M}", font=tf, fill=0)
+            train_time(draw, cols[1], y, r["dep"], r.get("dep_delay"), r["cancelled"], tf)
         badge(draw, cols[2], y, r["line"], font(14, True), pad=4, h=20)
         # narrow column: a cancelled train is crossed out instead of saying "fällt aus"
         status = "" if r["cancelled"] else train_status(r)

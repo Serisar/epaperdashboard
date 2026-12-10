@@ -96,15 +96,20 @@ def fetch_trains(now: dt.datetime) -> list[dict]:
         t["cancelled"] = t["cancelled"] or a["cancelled"]
     # Both lists are cut off after n entries; only keep the period both cover.
     horizon = min([max(r["time"] for r in lst) for lst in (deps, arrs) if lst], default=None)
+    def real(planned, delay):
+        return planned + dt.timedelta(minutes=delay or 0) if planned else None
+
     rows = []
     for t in trips.values():
-        t["sort"] = t["arr"] or t["dep"]
+        # real times = planned + current delay (None without live data)
+        t["arr_real"], t["dep_real"] = real(t["arr"], t["arr_delay"]), real(t["dep"], t["dep_delay"])
         t["delay"] = t["dep_delay"] if t["dep"] else t["arr_delay"]
-        actual = t["sort"] + dt.timedelta(minutes=t["delay"] or 0)
-        if actual < now - dt.timedelta(minutes=1):
+        # gone once it has left (or arrived, if it ends here)
+        if (t["dep_real"] or t["arr_real"]) < now - dt.timedelta(minutes=1):
             continue
-        if horizon and t["sort"] > horizon:
+        if horizon and (t["arr"] or t["dep"]) > horizon:
             continue
+        t["sort"] = t["arr_real"] or t["dep_real"]
         rows.append(t)
     rows.sort(key=lambda r: r["sort"])
     return rows
