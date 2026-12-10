@@ -372,7 +372,8 @@ void setup() {
     if (rtcView < 0 || rtcView >= VIEW_COUNT) rtcView = 0;   // e.g. left by another build
     LOG("\nwake: %s, view %s\n", wake, VIEWS[rtcView]);
 
-    LOG("reset reason %d, firmware %s\n", (int)esp_reset_reason(), sketchMd5());
+    LOG("reset reason %d, firmware %s (built " __DATE__ " " __TIME__ ")\n",
+        (int)esp_reset_reason(), sketchMd5());
     checkRollback();
     uint32_t mv, mvLo, mvHi;
     readBatteryMv(&mv, &mvLo, &mvHi);
