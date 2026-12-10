@@ -20,7 +20,7 @@ HERE = Path(__file__).parent
 FONT_REGULAR = os.environ.get("DASH_FONT", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf")
 FONT_BOLD = os.environ.get("DASH_FONT_BOLD", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf")
 STATION_NAME = os.environ.get("STATION_NAME", "Bahnhof")   # header of the station view
-ARRIVAL_TEXT = os.environ.get("ARRIVAL_TEXT", "Ankunft")   # trains from the city ending here
+ARRIVAL_TEXT = os.environ.get("ARRIVAL_TEXT", "endet hier")   # trains from the city ending here
 FONT_MDI = os.environ.get("DASH_FONT_ICONS", str(HERE / "fonts" / "materialdesignicons-webfont.ttf"))
 
 
