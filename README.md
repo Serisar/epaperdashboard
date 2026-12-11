@@ -1,7 +1,8 @@
 # Family dashboard (e-paper)
 
 Seeed XIAO ePaper Display Board **EE04** (ESP32-S3 Plus) with a Waveshare 7.5" V2
-black/white panel (800×480, UC8179), mounted **portrait** (turned 90° clockwise).
+black/white panel (800×480, UC8179), mounted **portrait**. The firmware rotates the
+rendered image by 180° (`PANEL_ROTATION` in `EE04_Dashboard.ino`) to match the mount.
 Shows a shared family calendar, bin collections, holidays, weather and the next
 trains at the local station. Calendar and image rendering run on a homeserver; the
 board only downloads a finished 1-bit image. The texts are in German.

@@ -48,6 +48,9 @@ static const size_t IMG_BYTES = 800 * 480 / 8;
 static const char* VIEWS[] = {"main", "bahn"};
 static const int VIEW_COUNT = 2;
 
+// Panel orientation: 2 rotates the drawn image 180 degrees.
+static const uint8_t PANEL_ROTATION = 2;
+
 static const uint32_t DEFAULT_SLEEP_S = 300;
 static const uint32_t WIFI_TIMEOUT_MS = 12000;
 
@@ -253,6 +256,7 @@ static void drawImage(const uint8_t* img) {
         LOG("display: %s\n", display.lastResult().message);
         return;
     }
+    display.setRotation(PANEL_ROTATION);
     display.drawBitmap(0, 0, img, 800, 480, TFT_BLACK, TFT_WHITE);
     const GfxResult res = display.refresh();
     if (!res) LOG("refresh: %s\n", res.message);

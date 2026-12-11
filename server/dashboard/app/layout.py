@@ -450,8 +450,8 @@ def render_bahn(now, trains, batt, stamp=True) -> Image.Image:
 
 def to_panel_bytes(img: Image.Image) -> bytes:
     """1-bit image -> 48000 bytes for the 800x480 panel: rows MSB-first, 1 = black.
-    Portrait images are rotated so their top lies on the panel's left edge
-    (mount the display turned 90 degrees clockwise)."""
+    Portrait images are rotated so their top lies on the panel's left edge; the
+    firmware applies `PANEL_ROTATION` on top of this for the physical mount."""
     img = img.convert("1")
     if img.height > img.width:
         img = img.rotate(90, expand=True)
